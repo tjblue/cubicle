@@ -1,12 +1,14 @@
+import { terminalLinkPosition } from './terminal-link-target.js';
 import { icon } from './icons.js';
 import { readWorkspace, writeWorkspace, confirmQuitChanges, updateSpaceFileRoots } from './workspace-safety.js';
 import { chooseAction } from './confirm-dialog.js';
+const showAlert = message => chooseAction({ title: 'Cubicle', message, choices: [{ label: 'OK', value: 'ok' }], cancelValue: 'ok' });
 import { parseProfile } from './profiles.js';
 import { createDockview, themeDark, DefaultTab } from 'dockview';
 import 'dockview/dist/styles/dockview.css';
 import './style.css';
 import './ui-controls.css';
-import { mountFiles, hasFiles, closeFiles, setFilesRoot, openFileInPane, filePaneDirty, saveFilePane, dirtyFilePaneIds, confirmFilePaneNavigation } from './files.js';
+import { mountFiles, hasFiles, closeFiles, setFilesRoot, filePaneDirty, saveFilePane, dirtyFilePaneIds, confirmFilePaneNavigation } from './files.js';
 import { invoke, isTauri } from '@tauri-apps/api/core';
 import { getCurrentWindow } from '@tauri-apps/api/window';
 import { listen } from '@tauri-apps/api/event';
@@ -56,6 +58,8 @@ class DemoPane {
   }
   init({ params, api }) {
     this.id = api.id;
+    this.favoritesListener = () => this.renderFavorites?.();
+    window.addEventListener('browser-favorites-change', this.favoritesListener);
     const toolbar = document.createElement('div');
     toolbar.className = 'pane-toolbar';
     toolbar.setAttribute('role', 'toolbar');
@@ -121,6 +125,7 @@ class DemoPane {
         }
       };
       renderFavorites();
+      this.renderFavorites = () => { if (content.querySelector('.start-favorites') === favoritesSection) renderFavorites(); };
     };
     const showPlaceholder = (tool, address = '') => {
       const title = { files: 'Files', terminal: 'Terminal', browser: 'Browser' }[tool];
@@ -172,7 +177,7 @@ class DemoPane {
     this.element.append(toolbar, content);
   }
   onShow() { refreshTerminal(this.id); refreshBrowser(this.id); }
-  dispose() { this.bellSubscription?.dispose(); }
+  dispose() { this.bellSubscription?.dispose(); window.removeEventListener('browser-favorites-change', this.favoritesListener); }
 }
 
 const terminalCloseSetting = 'cubicle-confirm-terminal-close';
@@ -401,17 +406,19 @@ function add(direction, referencePanel = dock.activePanel?.id, index) {
     ...(referencePanel && direction ? { position: { referencePanel, direction, ...(index !== undefined ? { index } : {}) } } : {}) });
 }
 async function handleTerminalFileLink(raw, cwd, terminalId) {
+  if (/^https?:\/\//i.test(raw)) {
+    dock.addPanel({ id: `pane-${crypto.randomUUID()}`, component: 'demo', title: 'Browser', params: { label: 'Browser', tool: 'browser', address: raw }, position: terminalLinkPosition(terminalId, dock.panels) });
+    return;
+  }
   let path = raw.replace(/:(?:\d+)(?::\d+)?$/, '');
   if (/^file:/i.test(path)) {
     try { const url = new URL(path); if (url.protocol !== 'file:') return; path = decodeURIComponent(url.pathname).replace(/^\/([a-z]:)/i, '$1'); if (url.host && url.host !== 'localhost') path = `\\\\${url.host}${path.replaceAll('/', '\\')}`; } catch { return; }
   }
   try {
     const resolved = await invoke('resolve_file_link', { path, cwd: cwd || currentSpacePath() });
-    const panel = dock.panels.find(p => p.group.activePanel?.id === p.id && hasFiles(p.id));
-    if (panel) { panel.api.setActive(); await openFileInPane(panel.id, resolved); return; }
     const id = `pane-${crypto.randomUUID()}`; ++count;
-    dock.addPanel({ id, component: 'demo', title: 'Files', params: { label: `Pane ${count}`, tool: 'files', openFile: resolved }, position: { referencePanel: terminalId, direction: 'within' } });
-  } catch (error) { console.error('Cannot open file link:', error); window.alert(`Cannot open file: ${error}`); }
+    dock.addPanel({ id, component: 'demo', title: 'Files', params: { label: `Pane ${count}`, tool: 'files', openFile: resolved }, position: terminalLinkPosition(terminalId, dock.panels) });
+  } catch (error) { console.error('Cannot open file link:', error); showAlert(`Cannot open file: ${error}`); }
 }
 function openBrowserLink(url, sourceId) {
   if (!/^(?:https?|file):\/\//i.test(url)) return;
@@ -475,7 +482,7 @@ function displaySpacePath(path) { return path?.startsWith('\\\\?\\UNC\\') ? '\\\
 function persistSpaces() {
   if (workspaceStorageLocked) return false;
   if (writeWorkspace(localStorage, spacesKey, { spaces, activeSpaceId })) { workspaceSaveWarning = false; return true; }
-  if (!workspaceSaveWarning) { workspaceSaveWarning = true; alert('Could not save the workspace. Changes may be lost when Cubicle closes. Check available storage and try again.'); } return false;
+  if (!workspaceSaveWarning) { workspaceSaveWarning = true; showAlert('Could not save the workspace. Changes may be lost when Cubicle closes. Check available storage and try again.'); } return false;
 }
 function saveActiveSpace() {
   if (switchingSpace) return false;
@@ -530,9 +537,10 @@ function renderSpaces() {
   document.getElementById('space-count').textContent = `· ${spaces.length}`;
   const query = spaceSearch.value.trim().toLocaleLowerCase();
   const visible = spaces.filter(item => `${item.name} ${displaySpacePath(item.path) || ''}`.toLocaleLowerCase().includes(query));
-  visible.sort(spaceSort === 'name' ? (a, b) => a.name.localeCompare(b.name) : (a, b) => (b.lastOpened || 0) - (a.lastOpened || 0));
-  for (const space of visible) {
-    const row = document.createElement('div'); row.className = 'space-row';
+  if (spaceSort === 'name') visible.sort((a, b) => a.name.localeCompare(b.name));
+  else if (spaceSort !== 'manual') visible.sort((a, b) => (b.lastOpened || 0) - (a.lastOpened || 0));
+  for (const [index, space] of visible.entries()) {
+    const row = document.createElement('div'); row.className = 'space-row'; row.dataset.spaceId = space.id;
     const select = document.createElement('button'); select.type = 'button'; select.className = 'space-select';
     const folderContainer = document.createElement('span'); folderContainer.innerHTML = icon('files');
     const folder = folderContainer.firstElementChild; folder.classList.add('space-folder'); folder.style.color = currentSpaceColor(space);
@@ -545,7 +553,26 @@ function renderSpaces() {
     select.onclick = () => switchSpace(space.id);
     row.oncontextmenu = event => { event.preventDefault(); showSpaceContextMenu(space, event.clientX, event.clientY, select); };
     select.onkeydown = event => { if (event.key === 'ContextMenu' || (event.shiftKey && event.key === 'F10')) { event.preventDefault(); const rect = select.getBoundingClientRect(); showSpaceContextMenu(space, rect.left, rect.bottom, select); } };
-    row.append(select); spacesList.append(row);
+    row.append(select);
+    if (spaceSort === 'manual') {
+      const controls = document.createElement('span'); controls.className = 'space-order-controls';
+      for (const [direction, label] of [[-1, 'up'], [1, 'down']]) {
+        const button = document.createElement('button'); button.type = 'button'; button.textContent = direction < 0 ? '↑' : '↓';
+        button.setAttribute('aria-label', `Move ${space.name} ${label}`); button.title = `Move ${label}`;
+        button.disabled = !visible[index + direction];
+        button.onclick = () => {
+          const target = visible[index + direction];
+          const from = spaces.indexOf(space), to = spaces.indexOf(target);
+          spaces.splice(from, 1); spaces.splice(to, 0, space);
+          persistSpaces(); renderSpaces();
+          const movedRow = [...spacesList.children].find(item => item.dataset.spaceId === space.id);
+          (movedRow?.querySelector(`.space-order-controls button:nth-child(${direction < 0 ? 1 : 2}):not(:disabled)`) || movedRow?.querySelector('.space-select'))?.focus();
+        };
+        controls.append(button);
+      }
+      row.append(controls);
+    }
+    spacesList.append(row);
   }
   if (!visible.length) { const empty = document.createElement('div'); empty.className = 'spaces-empty'; empty.textContent = 'No spaces match your search.'; spacesList.append(empty); }
 }
@@ -587,7 +614,7 @@ document.getElementById('space-search-toggle').onclick = () => { closeSidebarPop
 document.getElementById('spaces-menu-toggle').onclick = event => {
   event.stopPropagation(); const opening = spacesMenu.hidden; closeSidebarPopups(); if (!opening) return;
   spacesMenu.replaceChildren(); const label = document.createElement('div'); label.className = 'sidebar-menu-label'; label.textContent = 'Sort spaces'; spacesMenu.append(label);
-  for (const [value, name] of [['recent', 'Recent first'], ['name', 'Name A–Z']]) spacesMenu.append(sidebarMenuButton(`${spaceSort === value ? '✓ ' : ''}${name}`, () => { spaceSort = value; localStorage.setItem('cubicle-space-sort', value); closeSidebarPopups(); renderSpaces(); }));
+  for (const [value, name] of [['recent', 'Recent first'], ['name', 'Name A–Z'], ['manual', 'Custom order']]) spacesMenu.append(sidebarMenuButton(`${spaceSort === value ? '✓ ' : ''}${name}`, () => { spaceSort = value; localStorage.setItem('cubicle-space-sort', value); closeSidebarPopups(); renderSpaces(); }));
   spacesMenu.append(sidebarMenuButton(`${showSpacePaths ? '✓ ' : ''}Show folder paths`, () => { showSpacePaths = !showSpacePaths; localStorage.setItem('cubicle-space-show-paths', String(showSpacePaths)); closeSidebarPopups(); renderSpaces(); }), sidebarMenuButton('Search spaces', () => { closeSidebarPopups(); toggleSpaceSearch(true); }), sidebarMenuButton('New space', () => { closeSidebarPopups(); openSpaceDialog(null, document.getElementById('spaces-menu-toggle')); }));
   spacesMenu.hidden = false; event.currentTarget.setAttribute('aria-expanded', 'true');
 };
@@ -1029,7 +1056,7 @@ async function recoverApp(restart = false) {
     dirtyFilePaneIds, isProfileDirty: () => profileDirty, saveFilePane, saveProfile: saveProfileEdits,
     choose: (count, dirtyProfile) => chooseAction({ title: 'Unsaved changes', message: 'Save changes before continuing? ' + [count && `${count} file(s)`, dirtyProfile && 'launch profile'].filter(Boolean).join(' and '), choices: [{ value: 'save', label: 'Save all' }, { value: 'discard', label: 'Discard', danger: true }, { value: 'cancel', label: 'Cancel' }] })
   });
-  if (result !== 'proceed') { if (result !== 'cancel') alert('Some changes could not be saved. Review them before continuing.'); return; }
+  if (result !== 'proceed') { if (result !== 'cancel') showAlert('Some changes could not be saved. Review them before continuing.'); return; }
   await captureTerminalDirectories();
   if (!workspaceStorageLocked && !saveActiveSpace()) return;
   let restoreBrowsers;
@@ -1047,7 +1074,7 @@ async function recoverApp(restart = false) {
     let message = `Could not ${action}: ${error}`;
     try { await restoreBrowsers?.(); }
     catch (restoreError) { message += ` Browser panes could not be restored: ${restoreError}`; }
-    alert(message);
+    showAlert(message);
   }
 }
 document.getElementById('app-reload').onclick = () => void recoverApp();
@@ -1069,8 +1096,8 @@ if (isTauri()) {
       });
       if (result !== 'proceed') {
         if (result === 'profile-failed') openSettings('settings-profiles');
-        if (result === 'file-failed') alert('A Markdown file could not be saved. Cubicle is still open so you can review the error.');
-        if (result === 'still-dirty') alert('Some edits are still unsaved. Review them before closing.');
+        if (result === 'file-failed') showAlert('A Markdown file could not be saved. Cubicle is still open so you can review the error.');
+        if (result === 'still-dirty') showAlert('Some edits are still unsaved. Review them before closing.');
         closing = false; return;
       }
       await captureTerminalDirectories();
@@ -1079,7 +1106,7 @@ if (isTauri()) {
     } catch (error) {
       closing = false;
       console.error('Could not close Cubicle:', error);
-      alert(`Could not close Cubicle: ${error}`);
+      showAlert(`Could not close Cubicle: ${error}`);
     }
   }
   appWindow.onCloseRequested(async event => {

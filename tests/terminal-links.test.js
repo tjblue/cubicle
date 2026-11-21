@@ -40,3 +40,9 @@ test('does not turn URLs or quoted prose into file links', () => {
   assert.deepEqual(links('"not a file" and \'another sentence\''), []);
   assert.deepEqual(links('app.js:10:2, other.py:4)'), ['app.js:10:2', 'other.py:4']);
 });
+
+test('recognizes web links alongside file links', async () => {
+  const { findTerminalLinks } = await import('../src/terminal-links.js');
+  assert.deepEqual(findTerminalLinks('See https://example.com/path and src/app.js:4').map(link => link.value), ['https://example.com/path', 'src/app.js:4']);
+  assert.deepEqual(findTerminalLinks('"https://example.com/a"').map(link => link.value), ['https://example.com/a']);
+});

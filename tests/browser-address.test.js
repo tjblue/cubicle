@@ -20,7 +20,7 @@ async function browserHarness() {
   let receive;
   const calls = [], classes = new Set(), events = {};
   const document = {
-    createElement: () => new Element(), addEventListener() {}, visibilityState: 'visible',
+    createElement: () => new Element(), addEventListener(name, callback) { events[`document:${name}`] = callback; }, visibilityState: 'visible',
     querySelector: () => null, body: { classList: { contains: name => classes.has(name) } },
   };
   const context = vm.createContext({
@@ -90,6 +90,24 @@ test('tab-group menus immediately hide native browser views and restore them whe
   assert.equal(browser.calls.findLast(([name]) => name === 'browser_position')[1].visible, false);
   browser.classes.delete('tab-group-menu-open');
   browser.events['tab-group-menu-visibility']();
+  await new Promise(setImmediate);
+  assert.equal(browser.calls.findLast(([name]) => name === 'browser_position')[1].visible, true);
+});
+
+test('pane dragging and custom dialogs hide native views until dismissed', async () => {
+  const browser = await browserHarness();
+  browser.events['document:dragstart']({ target: { closest: () => true } });
+  await new Promise(setImmediate);
+  assert.equal(browser.calls.findLast(([name]) => name === 'browser_position')[1].visible, false);
+  browser.events['document:dragend']();
+  await new Promise(setImmediate);
+  assert.equal(browser.calls.findLast(([name]) => name === 'browser_position')[1].visible, true);
+  browser.classes.add('custom-dialog-open');
+  browser.events['custom-dialog-visibility']();
+  await new Promise(setImmediate);
+  assert.equal(browser.calls.findLast(([name]) => name === 'browser_position')[1].visible, false);
+  browser.classes.delete('custom-dialog-open');
+  browser.events['custom-dialog-visibility']();
   await new Promise(setImmediate);
   assert.equal(browser.calls.findLast(([name]) => name === 'browser_position')[1].visible, true);
 });

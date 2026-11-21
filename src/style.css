@@ -110,6 +110,8 @@ button:hover { background: #475065; }
 .files-preview { flex: 1; border: 0; border-radius: 0; position: relative; background: #171a24; overflow: hidden; }
 .files-preview-title { flex: none; }
 .files-preview-content { flex: 1; min-height: 0; overflow: auto; }
+.files-document.image-preview { display: flex; align-items: flex-start; justify-content: center; min-height: 100%; box-sizing: border-box; }
+.files-document.image-preview img { display: block; max-width: 100%; height: auto; object-fit: contain; }
 .files-document { padding: 22px; color: #cad4e4; line-height: 1.65; }
 .files-document > pre { margin: 0; padding: 0; white-space: pre; overflow: auto; font: 12px/1.55 Consolas, monospace; }
 .files-document.markdown { max-width: 760px; margin: auto; font-size: 14px; overflow-wrap: anywhere; }
@@ -740,8 +742,8 @@ button:disabled { cursor: default; }
   white-space: nowrap;
 }
 
-/* Keep terminal scrollback available without a permanent empty scrollbar. */
-.terminal-surface .xterm-viewport { scrollbar-width: none; }
-.terminal-surface .xterm-viewport::-webkit-scrollbar { display: none; }
+.terminal-surface .xterm-viewport { scrollbar-width: thin; scrollbar-color: #7184a2 #171a24; }
+.terminal-surface .xterm-viewport::-webkit-scrollbar { width: 10px; }
+.terminal-surface .xterm-viewport::-webkit-scrollbar-thumb { background: #7184a2; border: 2px solid #171a24; border-radius: 6px; }
 
 .files-refresh svg, .files-path-cancel svg, #settings-close svg, .space-dialog-close svg { width: 16px; height: 16px; vertical-align: middle; }

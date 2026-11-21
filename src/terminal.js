@@ -1,7 +1,7 @@
 import { Channel, invoke, isTauri } from '@tauri-apps/api/core';
 import { Terminal } from '@xterm/xterm';
 import { FitAddon } from '@xterm/addon-fit';
-import { findFileLinks } from './terminal-links.js';
+import { findTerminalLinks } from './terminal-links.js';
 import { captureTerminalDirectory, terminalDirectoryFromOsc, terminalDirectoryFromNotification } from './terminal-directory-capture.js';
 import { listenForTerminalAttention } from './terminal-attention.js';
 import '@xterm/xterm/css/xterm.css';
@@ -16,7 +16,7 @@ export function mountTerminal(id, container, cwd = null, onTitleChange = () => {
     const element = document.createElement('div');
     element.className = 'terminal-surface';
     const terminal = new Terminal({
-      linkHandler: { allowNonHttpProtocols: true, activate: (_event, uri) => { if (/^file:/i.test(uri)) session.onFileLink(uri, session.cwd); } },
+      linkHandler: { allowNonHttpProtocols: true, activate: (_event, uri) => { if (/^(?:file|https?):/i.test(uri)) session.onFileLink(uri, session.cwd); } },
       cursorBlink: true, fontFamily: 'Cascadia Code, Consolas, monospace', fontSize: 13,
       scrollback: 10000, allowProposedApi: false,
       theme: { background: '#171a24', foreground: '#dce4f2', cursor: '#c7d5f4', selectionBackground: '#718bb970' },
@@ -42,7 +42,7 @@ export function mountTerminal(id, container, cwd = null, onTitleChange = () => {
     terminal.registerLinkProvider({ provideLinks(lineNumber, callback) {
       const line = terminal.buffer.active.getLine(lineNumber - 1); if (!line) { callback([]); return; }
       const text = line.translateToString(true); const links = [];
-      for (const { value, index } of findFileLinks(text)) { const start = index + 1; links.push({ text: value, range: { start: { x: start, y: lineNumber }, end: { x: start + value.length - 1, y: lineNumber } }, activate: (_event, target) => session.onFileLink(target, session.cwd) }); }
+      for (const { value, index } of findTerminalLinks(text)) { const start = index + 1; links.push({ text: value, range: { start: { x: start, y: lineNumber }, end: { x: start + value.length - 1, y: lineNumber } }, activate: (_event, target) => session.onFileLink(target, session.cwd) }); }
       callback(links);
     }});
     sessions.set(id, session);

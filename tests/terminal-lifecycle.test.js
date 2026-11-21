@@ -38,7 +38,7 @@ async function harness(invoke) {
     '@tauri-apps/api/core': { Channel: class {}, invoke, isTauri: () => true },
     '@xterm/xterm': { Terminal },
     '@xterm/addon-fit': { FitAddon: class { fit() {} } },
-    './terminal-links.js': { findFileLinks: () => [] },
+    './terminal-links.js': { findTerminalLinks: () => [] },
     './terminal-directory-capture.js': directory,
     './terminal-attention.js': { listenForTerminalAttention: () => () => {} },
     '@xterm/xterm/css/xterm.css': {},

@@ -84,8 +84,8 @@ export function mountFiles(id, container, onBack, initialPath = null, pins = [],
   }
   root.confirmNavigation = confirmNavigation;
   async function closeEditor() { editorGeneration++; const old = editor; editor = null; if (old) await old.destroy(); }
-  let textPreview = null;
-  function clearTextPreview() { textPreview?.destroy(); textPreview = null; documentBody.classList.remove('code-preview'); }
+  let textPreview = null, imageUrl = null;
+  function clearTextPreview() { textPreview?.destroy(); textPreview = null; if (imageUrl) URL.revokeObjectURL(imageUrl); imageUrl = null; documentBody.classList.remove('code-preview', 'image-preview'); }
   root.disposePreview = () => { disposed = true; generation++; previewGeneration++; searchGeneration++; revealGeneration++; clearTimeout(searchTimer); clearTextPreview(); void closeEditor(); void destroyPreview(); };
   async function destroyPreview() { const old = previewEditor; previewEditor = null; if (old) await old.destroy(); }
   const expanded = new Set();
@@ -157,7 +157,18 @@ export function mountFiles(id, container, onBack, initialPath = null, pins = [],
     previewState = 'loading'; reloadButton.hidden = false; reloadButton.disabled = true;
     clearTextPreview(); selected = node.path; drawTree(); drawPins(); title.textContent = node.name; meta.textContent = node.name.split('.').pop().toUpperCase() + ' · Read-only preview'; documentBody.textContent = 'Loading…'; outline.replaceChildren(); outline.hidden = true;
     reportState();
-    try { const text = await invoke('preview_file', { path: node.path }); if (request !== previewGeneration || disposed) return false; original = text; documentBody.replaceChildren(); const markdown = /\.(?:md|mdown|markdown)$/i.test(node.name); editButton.hidden = !markdown; documentBody.classList.toggle('markdown', markdown); if (markdown) { const mount = document.createElement('div'); documentBody.replaceChildren(mount); const created = await createMarkdownEditor(mount, text, () => {}, markdownOptions(node.path, true)); if (request !== previewGeneration || disposed) { await created.destroy(); return false; } previewEditor = created; updateEditorOutline(); } else { documentBody.classList.add('code-preview'); textPreview = createTextPreview(documentBody, node.name, text); } previewState = 'ready'; reloadButton.disabled = false; return true; }
+    try {
+      if (/\.(?:png|jpe?g|gif|webp)$/i.test(node.name)) {
+        const image = await invoke('preview_image', { path: node.path });
+        if (request !== previewGeneration || disposed) return false;
+        imageUrl = URL.createObjectURL(new Blob([new Uint8Array(image.data)], { type: image.mime }));
+        const element = document.createElement('img'); element.src = imageUrl; element.alt = node.name;
+        documentBody.classList.remove('markdown'); documentBody.classList.add('image-preview'); documentBody.replaceChildren(element);
+      } else {
+        const text = await invoke('preview_file', { path: node.path }); if (request !== previewGeneration || disposed) return false; original = text; documentBody.replaceChildren(); const markdown = /\.(?:md|mdown|markdown)$/i.test(node.name); editButton.hidden = !markdown; documentBody.classList.toggle('markdown', markdown); if (markdown) { const mount = document.createElement('div'); documentBody.replaceChildren(mount); const created = await createMarkdownEditor(mount, text, () => {}, markdownOptions(node.path, true)); if (request !== previewGeneration || disposed) { await created.destroy(); return false; } previewEditor = created; updateEditorOutline(); } else { documentBody.classList.add('code-preview'); textPreview = createTextPreview(documentBody, node.name, text); }
+      }
+      previewState = 'ready'; reloadButton.disabled = false; return true;
+    }
     catch (error) { if (request === previewGeneration && !disposed) { previewState = 'failed'; reloadButton.disabled = false; editButton.hidden = true; documentBody.textContent = `Cannot preview file: ${error}`; } return false; }
   }
   reloadButton.onclick = () => currentNode ? openFile(currentNode, null, true) : Promise.resolve(false);

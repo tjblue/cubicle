@@ -1,6 +1,12 @@
 .chrome-integrated .pane-toolbar:has(.terminal-attention-toggle:not([hidden])) { display: none; }
 .tab-bell { display: none; }
 .chrome-integrated .tab-bell:not([hidden]) { display: inline-flex; }
+.chrome-integrated .tab-bell.enabled, .chrome-integrated .tab-bell.enabled:hover { color: #fff; background: #405a91; border-color: #a9c2ff; }
+.space-order-controls { display: flex; flex: none; }
+.space-order-controls button { width: 23px; height: 28px; padding: 0; border: 0; border-radius: 4px; background: transparent; color: #cbd5e6; cursor: pointer; }
+.space-order-controls button:hover:not(:disabled) { background: var(--surface-hover); color: white; }
+.space-order-controls button:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: -2px; }
+.space-order-controls button:disabled { opacity: .3; cursor: default; }
 .tab-group-menu .tab-group-colors { display: flex; gap: 5px; padding: 7px 9px; }
 .tab-group-menu .tab-group-swatch { width: 22px; height: 22px; padding: 0; border: 2px solid transparent; border-radius: 50%; background: var(--swatch-color); }
 .tab-group-menu .tab-group-swatch[aria-pressed="true"] { border-color: white; }

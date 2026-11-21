@@ -24,7 +24,7 @@ function recovery({ desktop = true, cleanupError = null, terminalError = null, r
     },
     closeTerminalsForReload: async () => { calls.push('close-terminals'); if (terminalError) throw terminalError; },
     location: { reload() { calls.push('reload'); } },
-    alert: message => alerts.push(message),
+    showAlert: message => alerts.push(message),
   });
   vm.runInContext(recoverSource, context);
   return { calls, alerts, recover: restart => context.recoverApp(restart) };

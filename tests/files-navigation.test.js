@@ -273,3 +273,15 @@ test('read-only and editable Markdown both resolve images relative to the docume
   const paths = files.calls.filter(([name]) => name === 'resolve_file_link').map(([, args]) => `${args.cwd}/${args.path}`);
   assert.deepEqual(paths, ['/root/images/my image.png', '/root/images/my image.png']);
 });
+
+test('image files render as images and can be reloaded', async t => {
+  const files = await createFiles(() => 'discard', { editing: false });
+  t.after(files.close);
+  assert.equal(await files.open('/root/photo.PNG'), true);
+  const image = files.root.querySelector('.files-document').children[0];
+  assert.equal(image.alt, 'photo.PNG');
+  assert.match(image.src, /^blob:/);
+  assert.equal(await files.reload(), true);
+  assert.equal(files.calls.filter(([name]) => name === 'preview_image').length, 2);
+  assert.equal(files.calls.filter(([name, args]) => name === 'preview_file' && args.path.endsWith('.PNG')).length, 0);
+});

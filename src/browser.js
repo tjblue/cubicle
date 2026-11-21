@@ -8,6 +8,7 @@ import { browserIcons } from './browser-icons.js';
 const sessions = new Map();
 const runtimeSessions = new Map();
 let reloadSnapshot = null;
+let paneDragging = false;
 const eventsReady = isTauri() ? listen('browser-event', ({ payload }) => {
   const session = runtimeSessions.get(payload.id);
   if (!session || session.closed) return;
@@ -67,7 +68,7 @@ export function mountBrowser(id, container, api, initial = '', favorites = [], o
   s.refreshFavorite = () => {
     const saved = getFavorites().some(item => item.url === s.url);
     favoriteButton.innerHTML = browserIcons.favorite;
-    favoriteButton.disabled = !/^https?:\/\//i.test(s.url || '');
+    favoriteButton.disabled = !/^(?:https?|file):\/\//i.test(s.url || '');
     favoriteButton.title = favoriteButton.disabled ? 'Open a page to add a favorite' : saved ? 'Remove favorite' : 'Add favorite';
     favoriteButton.setAttribute('aria-label', favoriteButton.title);
     favoriteButton.setAttribute('aria-pressed', String(saved));
@@ -132,7 +133,7 @@ function navigate(s, value) {
 function sync(s) {
   if (!s.created || s.closed) return;
   const r = s.host.getBoundingClientRect();
-  const visible = s.api.isVisible && s.element.isConnected && !!s.element.getClientRects().length && document.visibilityState === 'visible' && !document.querySelector('dialog[open]') && !document.body.classList.contains('custom-dialog-open') && !document.body.classList.contains('space-dialog-open') && !document.body.classList.contains('app-menu-open') && !document.body.classList.contains('tab-group-menu-open') && !document.body.classList.contains('settings-open') && r.width > 1 && r.height > 1;
+  const visible = !paneDragging && s.api.isVisible && s.element.isConnected && !!s.element.getClientRects().length && document.visibilityState === 'visible' && !document.querySelector('dialog[open]') && !document.body.classList.contains('custom-dialog-open') && !document.body.classList.contains('space-dialog-open') && !document.body.classList.contains('app-menu-open') && !document.body.classList.contains('tab-group-menu-open') && !document.body.classList.contains('settings-open') && r.width > 1 && r.height > 1;
   const scale = window.devicePixelRatio || 1;
   const rect = { x: Math.round(r.left * scale), y: Math.round(r.top * scale), w: Math.max(0, Math.round(r.width * scale)), h: Math.max(0, Math.round(r.height * scale)), visible };
   const key = JSON.stringify(rect); if (key === s.key) return; s.key = key;
@@ -209,6 +210,13 @@ export async function closeBrowsersForReload() {
 setInterval(() => sessions.forEach(sync), 150);
 window.addEventListener('resize', () => sessions.forEach(sync));
 document.addEventListener('visibilitychange', () => sessions.forEach(sync));
+// Native child webviews sit above the Dockview surface and otherwise consume
+// drops. Hide them for the duration of a tab/group drag, including cancellation.
+document.addEventListener('dragstart', event => {
+  if (!event.target.closest?.('.dv-tab, .dv-tabs-and-actions-container')) return;
+  paneDragging = true; sessions.forEach(sync);
+}, true);
+document.addEventListener('dragend', () => { if (paneDragging) { paneDragging = false; sessions.forEach(sync); } }, true);
 
 
 window.addEventListener('space-dialog-visibility', () => sessions.forEach(sync));
@@ -218,3 +226,4 @@ window.addEventListener('tab-group-menu-visibility', () => sessions.forEach(sync
 
 window.addEventListener('settings-visibility', () => sessions.forEach(sync));
 window.addEventListener('custom-dialog-visibility', () => sessions.forEach(sync));
+window.addEventListener('browser-favorites-change', () => sessions.forEach(s => s.refreshFavorite()));
